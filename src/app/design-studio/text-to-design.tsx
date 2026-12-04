@@ -1,11 +1,6 @@
-import React from "react";
-import { View } from "react-native";
-import { AiNotSupportedModal } from "@/components/ui/AiNotSupportedModal";
+import AiChatScreen from "@/features/design-studio/screens/AiChatScreen";
 
+// Old link: open the AI chat in Designer mode
 export default function TextToDesignPage() {
-  return (
-    <View className="flex-1 bg-white">
-      <AiNotSupportedModal visible={true} />
-    </View>
-  );
+  return <AiChatScreen defaultMode="designer" />;
 }

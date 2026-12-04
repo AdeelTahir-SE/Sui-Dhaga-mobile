@@ -19,6 +19,9 @@ const canLoadNotifications = !(Platform.OS === 'android' && isExpoGo);
 
 let Notifications: typeof NotificationsType | null = null;
 
+// Token registered for the current session (used to unregister on logout)
+let currentPushToken: string | null = null;
+
 if (canLoadNotifications) {
   try {
     Notifications = require('expo-notifications');
@@ -124,6 +127,7 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
     });
 
     token = pushTokenData.data;
+    currentPushToken = token;
     console.log('[Push] Registered Device Push Token:', token);
 
     // Save token to backend
@@ -134,9 +138,32 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
     }
 
     return token;
-  } catch (error) {
-    console.warn('[Push] Failed to register push token:', error);
+  } catch (error: any) {
+    const message = String(error?.message || error);
+    if (Platform.OS === 'android' && /firebase|fcm|google-services/i.test(message)) {
+      console.warn(
+        '[Push] Android push is not configured: add google-services.json (android.googleServicesFile in app.json) and upload FCM V1 credentials with `eas credentials`, then rebuild the app.',
+        message
+      );
+    } else {
+      console.warn('[Push] Failed to register push token:', message);
+    }
     return null;
+  }
+}
+
+/**
+ * Remove this device's push token from the backend (call on logout, while the auth token is still valid).
+ */
+export async function unregisterPushNotificationsAsync(): Promise<void> {
+  const token = currentPushToken;
+  currentPushToken = null;
+  // No token on this device: nothing to remove (and don't clear another device's token)
+  if (!token) return;
+  try {
+    await notificationsApi.removePushToken(token);
+  } catch (err) {
+    console.warn('[Push] Could not remove push token on logout:', err);
   }
 }
 

@@ -24,12 +24,18 @@ import {
   royalDesignImages,
 } from "../constants/designStudioAssets";
 import { AiChatDrawer, ChatSession } from "../components/AiChatDrawer";
+import { useAuthStore } from "@/stores/auth.store";
 
 const whiteTexture = require("@/assets/texture/white-texture.png");
 const aiAssistantIcon = require("@/assets/illustrations/customer-tabs/home/ai-assistant-icon.png");
 const aiAssistantIcon2 = require("@/assets/illustrations/customer-tabs/home/image-ai-assistant.png");
 
 export type ChatTab = "assistant" | "designer";
+
+const TAB_LABELS: Record<ChatTab, string> = {
+  assistant: "Sui Dhaga Assistant",
+  designer: "Sui Dhaga Designer",
+};
 
 interface DesignCardData {
   title: string;
@@ -221,12 +227,22 @@ const SEED_SESSIONS: ChatSession[] = [
   },
 ];
 
-export default function AiChatScreen() {
+export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } = {}) {
   const insets = useSafeAreaInsets();
   const { mode } = useLocalSearchParams<{ mode?: string }>();
   const scrollViewRef = useRef<ScrollView>(null);
+  const userRole = useAuthStore((state) => state.user?.role);
 
-  const initialTab: ChatTab = mode === "designer" ? "designer" : "assistant";
+  // Design is a main tab, so there may be no previous screen to go back to
+  const goBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace((userRole === "tailor" ? "/tailor-dashboard" : "/home") as never);
+    }
+  };
+
+  const initialTab: ChatTab = defaultMode ?? (mode === "designer" ? "designer" : "assistant");
   const [activeTab, setActiveTab] = useState<ChatTab>(initialTab);
 
   // Chat Sessions & Hamburger Drawer state
@@ -237,6 +253,15 @@ export default function AiChatScreen() {
   // Maintain separate conversation histories for Assistant vs Designer
   const [assistantMessages, setAssistantMessages] = useState<ChatMessage[]>([]);
   const [designerMessages, setDesignerMessages] = useState<ChatMessage[]>([]);
+
+  const messagesByTab: Record<ChatTab, ChatMessage[]> = {
+    assistant: assistantMessages,
+    designer: designerMessages,
+  };
+  const messageSetters: Record<ChatTab, React.Dispatch<React.SetStateAction<ChatMessage[]>>> = {
+    assistant: setAssistantMessages,
+    designer: setDesignerMessages,
+  };
 
   const [inputText, setInputText] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
@@ -287,8 +312,7 @@ export default function AiChatScreen() {
     }
   }, [isGenerating]);
 
-  const currentMessages =
-    activeTab === "assistant" ? assistantMessages : designerMessages;
+  const currentMessages = messagesByTab[activeTab];
   const currentAiIcon =
     activeTab === "assistant" ? aiAssistantIcon : aiAssistantIcon2;
 
@@ -388,13 +412,9 @@ export default function AiChatScreen() {
   const handleSelectSession = (session: ChatSession) => {
     setCurrentSessionId(session.id);
     setActiveTab(session.mode);
-    if (session.mode === "assistant") {
-      setAssistantMessages(session.messages);
-      setDesignerMessages([]);
-    } else {
-      setDesignerMessages(session.messages);
-      setAssistantMessages([]);
-    }
+    setAssistantMessages([]);
+    setDesignerMessages([]);
+    messageSetters[session.mode](session.messages);
     setInputText("");
     setSelectedImage(null);
     setIsGenerating(false);
@@ -442,7 +462,7 @@ export default function AiChatScreen() {
 
   const handleDrawerBack = () => {
     setIsDrawerOpen(false);
-    router.back();
+    goBack();
   };
 
   const handlePlaceOrder = (itemName: string) => {
@@ -683,15 +703,10 @@ export default function AiChatScreen() {
       attachedImageUri: selectedImage ?? undefined,
     };
 
-    let updatedUserMsgs: ChatMessage[] = [];
-    if (activeTab === "assistant") {
-      updatedUserMsgs = [...assistantMessages, userMessage];
-      setAssistantMessages(updatedUserMsgs);
-    } else {
-      updatedUserMsgs = [...designerMessages, userMessage];
-      setDesignerMessages(updatedUserMsgs);
-    }
-    syncSessionWithMessages(currentSessionId, updatedUserMsgs, activeTab, messageContent);
+    const tabAtSend = activeTab;
+    const updatedUserMsgs: ChatMessage[] = [...messagesByTab[tabAtSend], userMessage];
+    messageSetters[tabAtSend](updatedUserMsgs);
+    syncSessionWithMessages(currentSessionId, updatedUserMsgs, tabAtSend, messageContent);
 
     setInputText("");
     setSelectedImage(null);
@@ -699,7 +714,7 @@ export default function AiChatScreen() {
     scrollToBottom();
 
     setTimeout(() => {
-      if (activeTab === "assistant") {
+      if (tabAtSend === "assistant") {
         const aiResult = generateAssistantResponse(messageContent);
         const assistantMessage: ChatMessage = {
           id: `assistant-${Date.now()}`,
@@ -777,7 +792,7 @@ export default function AiChatScreen() {
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Go back"
-            onPress={() => router.back()}
+            onPress={goBack}
             activeOpacity={0.7}
             style={{
               width: 38,
@@ -852,87 +867,55 @@ export default function AiChatScreen() {
               gap: 4,
             }}
           >
-            {/* Tab 1: Assistant */}
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => setActiveTab("assistant")}
-              style={{
-                flex: 1,
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "center",
-                paddingVertical: 9,
-                borderRadius: 10,
-                backgroundColor:
-                  activeTab === "assistant" ? "#FFFFFF" : "transparent",
-                shadowColor: activeTab === "assistant" ? "#000" : "transparent",
-                shadowOffset: { width: 0, height: 1 },
-                shadowOpacity: activeTab === "assistant" ? 0.08 : 0,
-                shadowRadius: 2,
-                elevation: activeTab === "assistant" ? 2 : 0,
-              }}
-            >
-              <Image
-                source={aiAssistantIcon}
-                style={{
-                  width: 18,
-                  height: 18,
-                  marginRight: 6,
-                  opacity: activeTab === "assistant" ? 1 : 0.6,
-                }}
-                contentFit="contain"
-              />
-              <Text
-                style={{
-                  fontSize: 13,
-                  fontWeight: activeTab === "assistant" ? "800" : "600",
-                  color: activeTab === "assistant" ? "#14919B" : "#6F767E",
-                }}
-              >
-                Assistant
-              </Text>
-            </TouchableOpacity>
-
-            {/* Tab 2: Designer */}
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => setActiveTab("designer")}
-              style={{
-                flex: 1,
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "center",
-                paddingVertical: 9,
-                borderRadius: 10,
-                backgroundColor:
-                  activeTab === "designer" ? "#FFFFFF" : "transparent",
-                shadowColor: activeTab === "designer" ? "#000" : "transparent",
-                shadowOffset: { width: 0, height: 1 },
-                shadowOpacity: activeTab === "designer" ? 0.08 : 0,
-                shadowRadius: 2,
-                elevation: activeTab === "designer" ? 2 : 0,
-              }}
-            >
-              <Image
-                source={aiAssistantIcon2}
-                style={{
-                  width: 18,
-                  height: 18,
-                  marginRight: 6,
-                  opacity: activeTab === "designer" ? 1 : 0.6,
-                }}
-                contentFit="contain"
-              />
-              <Text
-                style={{
-                  fontSize: 13,
-                  fontWeight: activeTab === "designer" ? "800" : "600",
-                  color: activeTab === "designer" ? "#14919B" : "#6F767E",
-                }}
-              >
-                Designer
-              </Text>
-            </TouchableOpacity>
+            {(
+              [
+                { tab: "assistant", label: "Assistant", icon: aiAssistantIcon },
+                { tab: "designer", label: "Designer", icon: aiAssistantIcon2 },
+              ] as { tab: ChatTab; label: string; icon: any }[]
+            ).map(({ tab, label, icon }) => {
+              const isActive = activeTab === tab;
+              return (
+                <TouchableOpacity
+                  key={tab}
+                  activeOpacity={0.85}
+                  onPress={() => setActiveTab(tab)}
+                  style={{
+                    flex: 1,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    paddingVertical: 9,
+                    borderRadius: 10,
+                    backgroundColor: isActive ? "#FFFFFF" : "transparent",
+                    shadowColor: isActive ? "#000" : "transparent",
+                    shadowOffset: { width: 0, height: 1 },
+                    shadowOpacity: isActive ? 0.08 : 0,
+                    shadowRadius: 2,
+                    elevation: isActive ? 2 : 0,
+                  }}
+                >
+                  <Image
+                    source={icon}
+                    style={{
+                      width: 18,
+                      height: 18,
+                      marginRight: 6,
+                      opacity: isActive ? 1 : 0.6,
+                    }}
+                    contentFit="contain"
+                  />
+                  <Text
+                    style={{
+                      fontSize: 13,
+                      fontWeight: isActive ? "800" : "600",
+                      color: isActive ? "#14919B" : "#6F767E",
+                    }}
+                  >
+                    {label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
         </View>
       </View>
@@ -1158,9 +1141,7 @@ export default function AiChatScreen() {
                         color: "#14919B",
                       }}
                     >
-                      {activeTab === "assistant"
-                        ? "Sui Dhaga Assistant"
-                        : "Sui Dhaga Designer"}
+                      {TAB_LABELS[activeTab]}
                     </Text>
                     <Text
                       style={{

@@ -5,6 +5,7 @@ import { User } from '../types/api';
 import { authApi, LoginPayload, RegisterPayload } from '../api/auth.api';
 import { storage, onAuthExpired, onTokenRefreshed, tryRefreshToken, isTokenExpired } from '../api/client';
 import { useCommunityStore } from './community.store';
+import { unregisterPushNotificationsAsync } from '../services/push-notifications.service';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -700,6 +701,8 @@ export const useAuthStore = create<AuthState>((set) => ({
   logout: async () => {
     set({ isLoading: true });
     try {
+      // Stop this device receiving the user's notifications (needs the auth token, so do it first)
+      await unregisterPushNotificationsAsync().catch(() => {});
       await authApi.logout().catch(() => {});
     } finally {
       await storage.removeToken();

@@ -21,6 +21,13 @@ export const notificationsApi = {
     });
   },
 
+  async removePushToken(pushToken?: string | null) {
+    return apiClient('/notifications/push-token', {
+      method: 'DELETE',
+      body: JSON.stringify({ pushToken: pushToken || undefined }),
+    });
+  },
+
   async markAsRead(id: string) {
     return apiClient(`/notifications/${id}/read`, {
       method: 'PATCH',

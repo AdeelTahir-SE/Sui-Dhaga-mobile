@@ -25,6 +25,7 @@
     "android": {
       "package": "com.suidhaga.app",
       "versionCode": 5,
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/logos/adaptive-icon.png",
