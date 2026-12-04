@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "732713300301",
+    "project_id": "sui-dhaga-93172",
+    "storage_bucket": "sui-dhaga-93172.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:732713300301:android:f1aa797d22c1de9a1a4704",
+        "android_client_info": {
+          "package_name": "com.suidhaga.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBOhDoiYpT35Td2oNWRZBPEyNpcBGzNrTM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
