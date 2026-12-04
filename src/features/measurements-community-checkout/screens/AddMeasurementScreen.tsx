@@ -14,6 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { MccHeader } from "../components/MccHeader";
 import { MccScreenShell } from "../components/MccScreenShell";
 import { useMeasurements } from "../hooks/useMeasurements";
+import { AiMeasurementScan, AiPredictedValues } from "../components/AiMeasurementScan";
 import { ButtonTexture } from "../../../components/ui/ButtonTexture";
 
 const RTW_PRESETS: Record<string, Record<string, number>> = {
@@ -146,6 +147,16 @@ export default function AddMeasurementScreen() {
     setNeck(roundVal(data.neck));
 
     Alert.alert("Preset Applied", `Baseline dimensions from ${presetName} loaded.`);
+  };
+
+  // Fill form with AI-predicted values (already in the current unit)
+  const applyAiPrediction = (v: AiPredictedValues) => {
+    if (v.chest) setChest(v.chest);
+    if (v.waist) setWaist(v.waist);
+    if (v.hips) setHips(v.hips);
+    if (v.shoulder) setShoulder(v.shoulder);
+    if (v.sleeveLength) setSleeveLength(v.sleeveLength);
+    if (v.inseam) setInseam(v.inseam);
   };
 
   const handleNextToStep2 = () => {
@@ -522,6 +533,9 @@ export default function AddMeasurementScreen() {
                 </TouchableOpacity>
               </View>
             </View>
+
+            {/* AI Body Scan (BM2-Net) */}
+            <AiMeasurementScan unit={unit} onApply={applyAiPrediction} />
 
             {/* Quick Fill Presets */}
             <View className="mb-5 rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-3">

@@ -58,6 +58,13 @@
       ],
       "expo-secure-store",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Sui Dhaga to access your photos so you can upload images, including front and side photos for AI body measurements.",
+          "cameraPermission": "Allow Sui Dhaga to use your camera to take front and side photos for AI body measurements."
+        }
+      ],
+      [
         "expo-audio",
         {
           "microphonePermission": "Allow Sui Dhaga to access your microphone to record and send voice messages."

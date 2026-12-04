@@ -441,6 +441,8 @@ export interface RequestOptions extends RequestInit {
   skipAuth?: boolean;
   skipCache?: boolean;
   suppressAuthRedirect?: boolean;
+  /** Timeout for multipart (FormData) uploads in ms. Defaults to 60000. */
+  timeoutMs?: number;
 }
 
 export type AuthExpiredCallback = () => void;
@@ -581,7 +583,7 @@ function handleAuthExpirationIfNeeded(status: number, message?: string) {
 }
 
 export async function apiClient<T = any>(endpoint: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
-  const { params, skipAuth = false, skipCache = false, headers: customHeaders, ...fetchOptions } = options;
+  const { params, skipAuth = false, skipCache = false, headers: customHeaders, timeoutMs, ...fetchOptions } = options;
   const isGet = !fetchOptions.method || fetchOptions.method.toUpperCase() === 'GET';
 
   let baseUrl = CONFIG.API_URL.replace(/\/+$/, '');
@@ -675,7 +677,7 @@ export async function apiClient<T = any>(endpoint: string, options: RequestOptio
         reject(new ApiError('Request timed out. Please try again.', 0));
       };
 
-      xhr.timeout = 60000;
+      xhr.timeout = timeoutMs ?? 60000;
       xhr.send(fetchOptions.body as any);
     });
   }
