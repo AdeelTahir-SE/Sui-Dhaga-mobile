@@ -851,6 +851,8 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
                   marginBottom: 16,
                   alignSelf: msg.sender === "user" ? "flex-end" : "flex-start",
                   maxWidth: msg.sender === "user" ? "82%" : "92%",
+                  // Cards need the full width; otherwise the row shrinks to its text
+                  width: msg.designCards?.length || msg.infoCards?.length ? "92%" : undefined,
                 }}
               >
                 {/* Assistant Label and Avatar using aiAssistantIcon */}
