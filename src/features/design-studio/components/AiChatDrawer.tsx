@@ -17,30 +17,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 const aiAssistantIcon = require("@/assets/illustrations/customer-tabs/home/ai-assistant-icon.png");
 const aiAssistantIcon2 = require("@/assets/illustrations/customer-tabs/home/image-ai-assistant.png");
 
-export interface ChatMessage {
-  id: string;
-  sender: "user" | "assistant";
-  text: string;
-  timestamp: string;
-  attachedImageUri?: string;
-  designCard?: {
-    title: string;
-    subtitle: string;
-    image: any;
-    tags: string[];
-    priceEstimate?: string;
-    itemName: string;
-  };
-  suggestions?: string[];
-}
-
 export interface ChatSession {
   id: string;
   title: string;
   mode: "assistant" | "designer";
   createdAt: string;
   lastMessageSnippet: string;
-  messages: ChatMessage[];
 }
 
 interface AiChatDrawerProps {

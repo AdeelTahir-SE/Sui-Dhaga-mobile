@@ -18,12 +18,9 @@ import { router, useLocalSearchParams } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import {
-  aiSuggestionImages,
-  designPreviewImages,
-  royalDesignImages,
-} from "../constants/designStudioAssets";
+import { AiMessage, AiSession, aiAssistantApi } from "@/api/ai-assistant.api";
 import { AiChatDrawer, ChatSession } from "../components/AiChatDrawer";
+import { AiCardView, AiInfoCard } from "../components/AiCards";
 import { useAuthStore } from "@/stores/auth.store";
 
 const whiteTexture = require("@/assets/texture/white-texture.png");
@@ -39,8 +36,8 @@ const TAB_LABELS: Record<ChatTab, string> = {
 
 interface DesignCardData {
   title: string;
-  subtitle: string;
-  image: any;
+  subtitle?: string;
+  imageUrl: string;
   tags: string[];
   priceEstimate?: string;
   itemName: string;
@@ -52,7 +49,9 @@ interface ChatMessage {
   text: string;
   timestamp: string;
   attachedImageUri?: string;
-  designCard?: DesignCardData;
+  designCards?: DesignCardData[];
+  infoCards?: AiInfoCard[];
+  showMeasurementScan?: boolean;
   suggestions?: string[];
 }
 
@@ -118,114 +117,62 @@ const DESIGNER_STARTER_PROMPTS = [
   },
 ];
 
-function getFormattedTime(): string {
-  const now = new Date();
-  let hours = now.getHours();
-  const minutes = now.getMinutes().toString().padStart(2, "0");
-  const ampm = hours >= 12 ? "PM" : "AM";
-  hours = hours % 12 || 12;
-  return `${hours}:${minutes} ${ampm}`;
+function formatTime(date: Date): string {
+  const minutes = date.getMinutes().toString().padStart(2, "0");
+  const ampm = date.getHours() >= 12 ? "PM" : "AM";
+  return `${date.getHours() % 12 || 12}:${minutes} ${ampm}`;
 }
 
-const SEED_SESSIONS: ChatSession[] = [
-  {
-    id: "seed-session-1",
-    title: "Royal Velvet Bridal Lehenga",
-    mode: "designer",
-    createdAt: "Yesterday, 4:15 PM",
-    lastMessageSnippet: "16-panel circular cut with handcrafted zardozi...",
-    messages: [
-      {
-        id: "msg-1-1",
-        sender: "user",
-        text: "Design a royal blue bridal lehenga with intricate gold zardozi embroidery and velvet finish",
-        timestamp: "Yesterday, 4:14 PM",
-      },
-      {
-        id: "msg-1-2",
-        sender: "assistant",
-        text: "Here is a bespoke bridal silhouette crafted for you. The deep royal palette is paired with hand-embroidered zardozi and dabka motifs across a 16-panel circular flare. The micro-velvet choli features a classic sweetheart neckline and French piping along the edges.",
-        timestamp: "Yesterday, 4:15 PM",
-        designCard: {
-          title: "Royal Velvet Bridal Lehenga",
-          subtitle: "16-panel circular cut with handcrafted zardozi",
-          image: royalDesignImages[0],
-          tags: ["Micro Velvet", "Zardozi & Dabka", "Full Can-Can", "Dual Dupatta"],
-          priceEstimate: "PKR 48,000 - 62,000",
-          itemName: "Royal Velvet Bridal Lehenga",
-        },
-        suggestions: [
-          "Show in pastel blush pink",
-          "Can I do a lighter net dupatta?",
-          "Recommend matching jewelry",
-          "Order custom stitching with tailor",
-        ],
-      },
-    ],
-  },
-  {
-    id: "seed-session-2",
-    title: "Fabric Drape & Lining Guide",
-    mode: "assistant",
-    createdAt: "2 days ago",
-    lastMessageSnippet: "For Flared Silhouettes: Pure Organza, Chiffon, or Raw Silk...",
-    messages: [
-      {
-        id: "msg-2-1",
-        sender: "user",
-        text: "Which fabric drape and lining work best for a flared Pakistani wedding silhouette?",
-        timestamp: "2 days ago",
-      },
-      {
-        id: "msg-2-2",
-        sender: "assistant",
-        text: "Here is our expert tailoring guide for ethnic drapes and fabrics:\n\n• For Flared Silhouettes (Anarkali/Lehenga): Pure Organza, Chiffon, or Raw Silk offer optimal drape. Pair with butter crepe or soft cotton silk lining to prevent clinging.\n• Flare Structure: Add a 2-inch horsehair canvas hem or soft can-can net inside the lower third for effortless runway volume without stiffness.\n• Summer Daywear: 100% fine cotton lawn or modal mulmul ensures breathability while holding tailored darts neatly.",
-        timestamp: "2 days ago",
-        suggestions: [
-          "How many meters of fabric do I need?",
-          "Best lining for raw silk",
-          "Which fabrics don't wrinkle easily?",
-          "Switch to Designer tab to create this outfit",
-        ],
-      },
-    ],
-  },
-  {
-    id: "seed-session-3",
-    title: "Bespoke Lawn Kurta Set",
-    mode: "designer",
-    createdAt: "3 days ago",
-    lastMessageSnippet: "Pure lawn with Schiffli cutwork lace & straight pants...",
-    messages: [
-      {
-        id: "msg-3-1",
-        sender: "user",
-        text: "Suggest a breathable pastel lawn kurta set with delicate Schiffli lace borders and straight trousers",
-        timestamp: "3 days ago",
-      },
-      {
-        id: "msg-3-2",
-        sender: "assistant",
-        text: "A breathable summer ensemble featuring pure Pakistani lawn with intricate Schiffli lace accents on the daman and sleeve cuffs. Paired with straight-cut cotton cigarette trousers and an airy printed chiffon dupatta.",
-        timestamp: "3 days ago",
-        designCard: {
-          title: "Bespoke Lawn Kurta Set",
-          subtitle: "Pure lawn with cutwork lace & straight pants",
-          image: designPreviewImages[2],
-          tags: ["Pure Lawn", "Schiffli Cutwork", "Straight Cut", "Daily Luxury"],
-          priceEstimate: "PKR 7,500 - 11,000",
-          itemName: "Bespoke Lawn Kurta Set",
-        },
-        suggestions: [
-          "Add pockets to the kurta",
-          "Suggest contrasting dupatta",
-          "Change color to ivory",
-          "Calculate tailor stitching fee",
-        ],
-      },
-    ],
-  },
-];
+/** "4:15 PM" for today, "3 Dec, 4:15 PM" for earlier days. */
+function formatTimestamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  if (date.toDateString() === new Date().toDateString()) return formatTime(date);
+  const day = date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  return `${day}, ${formatTime(date)}`;
+}
+
+function toChatMessage(message: AiMessage): ChatMessage {
+  const designCards: DesignCardData[] = [];
+  const infoCards: AiInfoCard[] = [];
+  for (const card of message.cards ?? []) {
+    if (card.type === "design") {
+      designCards.push({
+        title: card.title,
+        subtitle: card.subtitle,
+        imageUrl: card.imageUrl,
+        tags: card.tags ?? [],
+        priceEstimate:
+          card.priceEstimate != null ? `PKR ${card.priceEstimate.toLocaleString()}` : undefined,
+        itemName: card.itemName || card.title,
+      });
+    } else {
+      infoCards.push(card);
+    }
+  }
+
+  return {
+    id: message.id,
+    sender: message.role,
+    text: message.text,
+    timestamp: formatTimestamp(message.createdAt),
+    attachedImageUri: message.imageUrl ?? undefined,
+    designCards,
+    infoCards,
+    showMeasurementScan: message.uiActions?.some((a) => a.type === "open_ai_measurement_scan"),
+    suggestions: message.suggestions,
+  };
+}
+
+function toChatSession(session: AiSession): ChatSession {
+  return {
+    id: session.id,
+    title: session.title,
+    mode: session.mode,
+    createdAt: formatTimestamp(session.updatedAt),
+    lastMessageSnippet: session.lastMessageSnippet ?? "",
+  };
+}
 
 export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } = {}) {
   const insets = useSafeAreaInsets();
@@ -246,8 +193,12 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
   const [activeTab, setActiveTab] = useState<ChatTab>(initialTab);
 
   // Chat Sessions & Hamburger Drawer state
-  const [sessions, setSessions] = useState<ChatSession[]>(SEED_SESSIONS);
-  const [currentSessionId, setCurrentSessionId] = useState<string>("session-active");
+  const [sessions, setSessions] = useState<ChatSession[]>([]);
+  // Each tab talks to its own server session; null until the first reply creates one
+  const [sessionIds, setSessionIds] = useState<Record<ChatTab, string | null>>({
+    assistant: null,
+    designer: null,
+  });
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   // Maintain separate conversation histories for Assistant vs Designer
@@ -264,8 +215,39 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
   };
 
   const [inputText, setInputText] = useState("");
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  // Lets a late confirm result check that its chat is still the open one
+  const sessionIdsRef = useRef(sessionIds);
+  useEffect(() => {
+    sessionIdsRef.current = sessionIds;
+  }, [sessionIds]);
+
+  // The tab waiting for a reply (or loading its history), if any
+  const [pendingTab, setPendingTab] = useState<ChatTab | null>(null);
+  const isGenerating = pendingTab !== null;
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [errorText, setErrorText] = useState<string | null>(null);
+  const [selectedImage, setSelectedImage] = useState<ImagePicker.ImagePickerAsset | null>(null);
+
+  // The chat or history request in flight. Aborting it also makes its result ignored.
+  const requestRef = useRef<AbortController | null>(null);
+
+  const cancelRequest = () => {
+    requestRef.current?.abort();
+    requestRef.current = null;
+    setPendingTab(null);
+    setIsLoadingHistory(false);
+  };
+
+  useEffect(() => () => requestRef.current?.abort(), []);
+
+  const loadSessions = async () => {
+    try {
+      const res = await aiAssistantApi.getSessions();
+      setSessions((res.data ?? []).map(toChatSession));
+    } catch (err) {
+      console.warn("Could not load AI chat history:", err);
+    }
+  };
 
   // Animated dots for thinking indicator
   const dot1 = useRef(new Animated.Value(0)).current;
@@ -332,94 +314,53 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        setSelectedImage(result.assets[0].uri);
+        setSelectedImage(result.assets[0]);
       }
     } catch (err) {
       console.warn("Could not open image picker:", err);
     }
   };
 
-  const syncSessionWithMessages = (
-    sessionId: string,
-    msgs: ChatMessage[],
-    tabMode: ChatTab,
-    firstPrompt?: string
-  ) => {
-    setSessions((prev) => {
-      const idx = prev.findIndex((s) => s.id === sessionId);
-      const lastMsg = msgs[msgs.length - 1];
-      const snippet = lastMsg
-        ? lastMsg.text.length > 55
-          ? lastMsg.text.slice(0, 52) + "..."
-          : lastMsg.text
-        : "No messages yet";
-
-      if (idx >= 0) {
-        const copy = [...prev];
-        const current = copy[idx];
-        let title = current.title;
-        if (
-          (title.startsWith("New ") || title === "Untitled Chat") &&
-          firstPrompt
-        ) {
-          title =
-            firstPrompt.length > 30
-              ? firstPrompt.slice(0, 28) + "..."
-              : firstPrompt;
-        }
-        copy[idx] = {
-          ...current,
-          title,
-          mode: tabMode,
-          lastMessageSnippet: snippet,
-          messages: msgs,
-        };
-        return copy;
-      } else {
-        const title = firstPrompt
-          ? firstPrompt.length > 30
-            ? firstPrompt.slice(0, 28) + "..."
-            : firstPrompt
-          : tabMode === "assistant"
-          ? "Tailor Consultation"
-          : "Custom Outfit Design";
-        const newSession: ChatSession = {
-          id: sessionId,
-          title,
-          mode: tabMode,
-          createdAt: "Just now",
-          lastMessageSnippet: snippet,
-          messages: msgs,
-        };
-        return [newSession, ...prev];
-      }
-    });
+  const resetChat = () => {
+    cancelRequest();
+    setSessionIds({ assistant: null, designer: null });
+    setAssistantMessages([]);
+    setDesignerMessages([]);
+    setInputText("");
+    setSelectedImage(null);
+    setErrorText(null);
   };
 
   const handleStartNewChat = () => {
-    const newSessionId = `session-${Date.now()}`;
-    setCurrentSessionId(newSessionId);
-    setAssistantMessages([]);
-    setDesignerMessages([]);
-    setInputText("");
-    setSelectedImage(null);
-    setIsGenerating(false);
+    resetChat();
     setIsDrawerOpen(false);
   };
 
-  const handleNewChat = handleStartNewChat;
+  const handleOpenDrawer = () => {
+    setIsDrawerOpen(true);
+    loadSessions();
+  };
 
-  const handleSelectSession = (session: ChatSession) => {
-    setCurrentSessionId(session.id);
-    setActiveTab(session.mode);
-    setAssistantMessages([]);
-    setDesignerMessages([]);
-    messageSetters[session.mode](session.messages);
-    setInputText("");
-    setSelectedImage(null);
-    setIsGenerating(false);
+  const handleSelectSession = async (session: ChatSession) => {
+    resetChat();
     setIsDrawerOpen(false);
-    scrollToBottom();
+    setActiveTab(session.mode);
+
+    const controller = new AbortController();
+    requestRef.current = controller;
+    setPendingTab(session.mode);
+    setIsLoadingHistory(true);
+    try {
+      const res = await aiAssistantApi.getSession(session.id, controller.signal);
+      if (controller.signal.aborted) return;
+      messageSetters[session.mode]((res.data?.messages ?? []).map(toChatMessage));
+      setSessionIds((prev) => ({ ...prev, [session.mode]: session.id }));
+      scrollToBottom();
+    } catch (err: any) {
+      if (controller.signal.aborted) return;
+      setErrorText(err?.message || "Could not open this chat. Please try again.");
+    }
+    cancelRequest();
   };
 
   const handleDeleteSession = (sessionId: string) => {
@@ -431,10 +372,13 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
         {
           text: "Delete",
           style: "destructive",
-          onPress: () => {
-            setSessions((prev) => prev.filter((s) => s.id !== sessionId));
-            if (sessionId === currentSessionId) {
-              handleStartNewChat();
+          onPress: async () => {
+            try {
+              await aiAssistantApi.deleteSession(sessionId);
+              setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+              if (Object.values(sessionIds).includes(sessionId)) handleStartNewChat();
+            } catch (err: any) {
+              Alert.alert("Could not delete chat", err?.message || "Please try again.");
             }
           },
         },
@@ -451,9 +395,14 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
         {
           text: "Clear All",
           style: "destructive",
-          onPress: () => {
-            setSessions([]);
-            handleStartNewChat();
+          onPress: async () => {
+            try {
+              await aiAssistantApi.clearSessions();
+              setSessions([]);
+              handleStartNewChat();
+            } catch (err: any) {
+              Alert.alert("Could not clear history", err?.message || "Please try again.");
+            }
           },
         },
       ]
@@ -472,216 +421,8 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
     } as any);
   };
 
-  // Assistant Logic: Answers queries, advice, fabrics, cuts, maintenance
-  const generateAssistantResponse = (
-    userPrompt: string
-  ): {
-    text: string;
-    suggestions: string[];
-  } => {
-    const lower = userPrompt.toLowerCase();
-
-    if (
-      lower.includes("fabric") ||
-      lower.includes("drape") ||
-      lower.includes("lining") ||
-      lower.includes("material")
-    ) {
-      return {
-        text: `Here is our expert tailoring guide for ethnic drapes and fabrics:\n\n• For Flared Silhouettes (Anarkali/Lehenga): Pure Organza, Chiffon, or Raw Silk offer optimal drape. Pair with butter crepe or soft cotton silk lining to prevent clinging.\n• Flare Structure: Add a 2-inch horsehair canvas hem or soft can-can net inside the lower third for effortless runway volume without stiffness.\n• Summer Daywear: 100% fine cotton lawn or modal mulmul ensures breathability while holding tailored darts neatly.`,
-        suggestions: [
-          "How many meters of fabric do I need?",
-          "Best lining for raw silk",
-          "Which fabrics don't wrinkle easily?",
-          "Switch to Designer tab to create this outfit",
-        ],
-      };
-    }
-
-    if (
-      lower.includes("meter") ||
-      lower.includes("yard") ||
-      lower.includes("measure") ||
-      lower.includes("size") ||
-      lower.includes("kali")
-    ) {
-      return {
-        text: `Here are the standard fabric calculations tailored to your silhouette:\n\n• 16-24 Kali Anarkali / Gown: 5.5 to 6.5 meters of main fabric (44" width) + 4.5 meters lining.\n• Full Flare Bridal Lehenga: 4.5 to 5.5 meters main fabric + 3.5 meters inner can-can lining.\n• Straight Kurta with Trousers: 4.5 to 5 meters total for both shirt and cigarette pants.\n• Standard Dupatta: 2.5 meters length (1.25 meters width).\n\nTip: If choosing wide-width fabric (54"+), you can save approximately 20% on total yardage.`,
-        suggestions: [
-          "How to measure waist and bust at home?",
-          "What length is best for floor-length Anarkali?",
-          "Save measurements to my profile",
-          "Open Designer tab to style this",
-        ],
-      };
-    }
-
-    if (
-      lower.includes("color") ||
-      lower.includes("combination") ||
-      lower.includes("contrast") ||
-      lower.includes("match")
-    ) {
-      return {
-        text: `Styling & Color Contrast Recommendations:\n\n• Ivory / Off-White Silks: Pair beautifully with emerald green, burnt rust organza, or vintage gold zari borders.\n• Royal Navy & Deep Jewel Tones: Contrast with antique champagne gold or dusty rose pink dupattas for regal balance.\n• Pastel Lilac & Mint: Complement with mother-of-pearl sequin work and soft silver French wire embroidery.\n• Evening Wedding Rule: Choose warm metallic accents (zari/tilla) if attending under candlelight or warm banquet lighting.`,
-        suggestions: [
-          "Suggest jewelry options for this palette",
-          "Which color suits day wedding events?",
-          "How to balance heavy embroidery with dupatta?",
-        ],
-      };
-    }
-
-    if (
-      lower.includes("clean") ||
-      lower.includes("wash") ||
-      lower.includes("care") ||
-      lower.includes("store") ||
-      lower.includes("iron")
-    ) {
-      return {
-        text: `Care & Preservation Guidelines for Artisanal Outfits:\n\n• Hand-Embroidered Zardozi / Tilla: Never wash at home. Dry clean only at specialized heritage cleaners.\n• Storage: Wrap in unbleached pure cotton or muslin cloth. Avoid plastic zip covers as trapped moisture can tarnish metallic threads.\n• Ironing: Always iron on the reverse side over a padded towel or use a vertical garment steamer.\n• Velvet Care: Never press iron directly onto velvet pile; steam gently from the inner side while hanging.`,
-        suggestions: [
-          "How often should festive garments be dry cleaned?",
-          "Prevent silver gota tarnish",
-          "Ask another tailoring query",
-        ],
-      };
-    }
-
-    return {
-      text: `Regarding "${userPrompt}":\n\nOur master stylists recommend focusing on balanced proportions and precise body fit. For tailored Pakistani and South Asian silhouettes, getting the shoulder slope, armhole depth, and flare drop measured accurately makes all the difference.\n\nWould you like guidance on fabric selection, measuring yourself, or shall we generate a full custom outfit concept in the Designer tab?`,
-      suggestions: [
-        "Which fabrics are trending this season?",
-        "How to prepare custom measurements for a tailor?",
-        "Show color recommendations",
-        "Switch to Designer tab to visualize",
-      ],
-    };
-  };
-
-  // Designer Logic: Generates visual couture concepts with design cards and ordering
-  const generateDesignerResponse = (
-    userPrompt: string
-  ): {
-    text: string;
-    designCard?: DesignCardData;
-    suggestions: string[];
-  } => {
-    const lower = userPrompt.toLowerCase();
-
-    if (
-      lower.includes("lehenga") ||
-      lower.includes("bridal") ||
-      lower.includes("wedding")
-    ) {
-      return {
-        text: "Here is a bespoke bridal silhouette crafted for you. The deep royal palette is paired with hand-embroidered zardozi and dabka motifs across a 16-panel circular flare. The micro-velvet choli features a classic sweetheart neckline and French piping along the edges.",
-        designCard: {
-          title: "Royal Velvet Bridal Lehenga",
-          subtitle: "16-panel circular cut with handcrafted zardozi",
-          image: royalDesignImages[0],
-          tags: ["Micro Velvet", "Zardozi & Dabka", "Full Can-Can", "Dual Dupatta"],
-          priceEstimate: "PKR 48,000 - 62,000",
-          itemName: "Royal Velvet Bridal Lehenga",
-        },
-        suggestions: [
-          "Show in pastel blush pink",
-          "Can I do a lighter net dupatta?",
-          "Recommend matching jewelry",
-          "Order custom stitching with tailor",
-        ],
-      };
-    }
-
-    if (
-      lower.includes("anarkali") ||
-      lower.includes("gown") ||
-      lower.includes("pastel")
-    ) {
-      return {
-        text: "For this look, I recommend a floor-length Anarkali crafted in pure organza with silk satin lining. The bodice features fine floral resham embroidery with a boat neckline, flowing into 24 panels that give a graceful, lightweight swirl.",
-        designCard: {
-          title: "Pastel Flora Floor-Length Anarkali",
-          subtitle: "24-kali flared organza with floral resham work",
-          image: designPreviewImages[0],
-          tags: ["Organza & Silk", "Resham Floral", "Floor Length", "Pastel Tone"],
-          priceEstimate: "PKR 22,000 - 32,000",
-          itemName: "Pastel Flora Floor-Length Anarkali",
-        },
-        suggestions: [
-          "Suggest back neckline cut",
-          "Show matching churidar options",
-          "Make sleeves full sheer",
-          "Book tailor consultation",
-        ],
-      };
-    }
-
-    if (
-      lower.includes("kurta") ||
-      lower.includes("lawn") ||
-      lower.includes("casual")
-    ) {
-      return {
-        text: "A breathable summer ensemble featuring pure Pakistani lawn with intricate Schiffli lace accents on the daman and sleeve cuffs. Paired with straight-cut cotton cigarette trousers and an airy printed chiffon dupatta.",
-        designCard: {
-          title: "Bespoke Lawn Kurta Set",
-          subtitle: "Pure lawn with cutwork lace & straight pants",
-          image: designPreviewImages[2],
-          tags: ["Pure Lawn", "Schiffli Cutwork", "Straight Cut", "Daily Luxury"],
-          priceEstimate: "PKR 7,500 - 11,000",
-          itemName: "Bespoke Lawn Kurta Set",
-        },
-        suggestions: [
-          "Add pockets to the kurta",
-          "Suggest contrasting dupatta",
-          "Change color to ivory",
-          "Calculate tailor stitching fee",
-        ],
-      };
-    }
-
-    if (lower.includes("saree") || lower.includes("sari")) {
-      return {
-        text: "A timeless drape concept: woven gold tissue silk saree with a scalloped zari border, paired with an embroidered jewel-neck blouse. Perfect for evening receptions and celebratory soirees.",
-        designCard: {
-          title: "Golden Tissue Silk Saree",
-          subtitle: "Hand-scalloped zari border with designer blouse",
-          image: royalDesignImages[2],
-          tags: ["Tissue Silk", "Hand Scalloped", "Festive", "Jewel Neck Blouse"],
-          priceEstimate: "PKR 28,000 - 38,000",
-          itemName: "Golden Tissue Silk Saree",
-        },
-        suggestions: [
-          "Suggest blouse back designs",
-          "How to drape for a slimmer look?",
-          "Can I do pre-stitched pleats?",
-          "Order stitching for blouse",
-        ],
-      };
-    }
-
-    return {
-      text: `I've created a custom couture concept for "${userPrompt}". Designed with balanced proportions, tailored darts for a flattering drape, and artisanal threadwork tailored specifically to your measurements.`,
-      designCard: {
-        title: "Bespoke Couture Concept",
-        subtitle: "Custom silhouette crafted for your measurements",
-        image: aiSuggestionImages[1],
-        tags: ["Custom Cut", "Hand Finish", "Premium Fabric"],
-        priceEstimate: "Custom Quote",
-        itemName: "Custom Couture Concept",
-      },
-      suggestions: [
-        "Tell me about suitable fabrics",
-        "Add heavier embroidery on sleeves",
-        "Show color swatches",
-        "Book a tailor consultation",
-      ],
-    };
-  };
-
-  const handleSendMessage = (textToSend?: string) => {
+  const handleSendMessage = async (textToSend?: string) => {
+    if (isGenerating) return;
     const messageContent = (textToSend ?? inputText).trim();
     if (!messageContent && !selectedImage) return;
 
@@ -695,63 +436,55 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
       return;
     }
 
+    const tabAtSend = activeTab;
+    const image = selectedImage;
+    const setMessages = messageSetters[tabAtSend];
     const userMessage: ChatMessage = {
       id: `user-${Date.now()}`,
       sender: "user",
       text: messageContent,
-      timestamp: getFormattedTime(),
-      attachedImageUri: selectedImage ?? undefined,
+      timestamp: formatTime(new Date()),
+      attachedImageUri: image?.uri,
     };
 
-    const tabAtSend = activeTab;
-    const updatedUserMsgs: ChatMessage[] = [...messagesByTab[tabAtSend], userMessage];
-    messageSetters[tabAtSend](updatedUserMsgs);
-    syncSessionWithMessages(currentSessionId, updatedUserMsgs, tabAtSend, messageContent);
-
+    const controller = new AbortController();
+    requestRef.current = controller;
+    setMessages((prev) => [...prev, userMessage]);
     setInputText("");
     setSelectedImage(null);
-    setIsGenerating(true);
+    setErrorText(null);
+    setPendingTab(tabAtSend);
     scrollToBottom();
 
-    setTimeout(() => {
-      if (tabAtSend === "assistant") {
-        const aiResult = generateAssistantResponse(messageContent);
-        const assistantMessage: ChatMessage = {
-          id: `assistant-${Date.now()}`,
-          sender: "assistant",
-          text: aiResult.text,
-          timestamp: getFormattedTime(),
-          suggestions: aiResult.suggestions,
-        };
-        setAssistantMessages((prev) => {
-          const next = [...prev, assistantMessage];
-          syncSessionWithMessages(currentSessionId, next, "assistant");
-          return next;
-        });
-      } else {
-        const aiResult = generateDesignerResponse(messageContent);
-        const designerMessage: ChatMessage = {
-          id: `designer-${Date.now()}`,
-          sender: "assistant",
-          text: aiResult.text,
-          timestamp: getFormattedTime(),
-          designCard: aiResult.designCard,
-          suggestions: aiResult.suggestions,
-        };
-        setDesignerMessages((prev) => {
-          const next = [...prev, designerMessage];
-          syncSessionWithMessages(currentSessionId, next, "designer");
-          return next;
-        });
-      }
-
-      setIsGenerating(false);
-      scrollToBottom();
-    }, 1000);
+    try {
+      const res = await aiAssistantApi.chat({
+        mode: tabAtSend,
+        message: messageContent || undefined,
+        sessionId: sessionIds[tabAtSend] ?? undefined,
+        image: image ?? undefined,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      const result = res.data;
+      if (!result?.assistantMessage) throw new Error("The AI did not return a reply.");
+      setSessionIds((prev) => ({ ...prev, [tabAtSend]: result.sessionId }));
+      setMessages((prev) => [...prev, toChatMessage(result.assistantMessage)]);
+    } catch (err: any) {
+      if (controller.signal.aborted) return;
+      // Put the unsent message back in the input so it can be retried
+      setMessages((prev) => prev.filter((m) => m.id !== userMessage.id));
+      setInputText((prev) => prev || messageContent);
+      setSelectedImage((prev) => prev ?? image);
+      setErrorText(err?.message || "Sui Dhaga AI could not reply. Please try again.");
+    }
+    cancelRequest();
+    scrollToBottom();
   };
 
-  const handleStopGenerating = () => {
-    setIsGenerating(false);
+  const handleActionCompleted = (tab: ChatTab, message: AiMessage) => {
+    if (sessionIdsRef.current[tab] !== message.sessionId) return;
+    messageSetters[tab]((prev) => [...prev, toChatMessage(message)]);
+    scrollToBottom();
   };
 
   return (
@@ -833,7 +566,7 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Open menu"
-            onPress={() => setIsDrawerOpen(true)}
+            onPress={handleOpenDrawer}
             activeOpacity={0.7}
             style={{
               width: 38,
@@ -938,7 +671,7 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {currentMessages.length === 0 ? (
+          {currentMessages.length === 0 && pendingTab !== activeTab ? (
             /* Empty State with aiAssistantIcon and tailored starters */
             <View style={{ paddingTop: 12, paddingBottom: 24 }}>
               {/* Hero Banner with aiAssistantIcon */}
@@ -1175,7 +908,7 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
                 )}
 
                 {/* Bubble Container */}
-                <View
+                {!!msg.text && <View
                   style={
                     msg.sender === "user"
                       ? {
@@ -1216,7 +949,7 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
                   >
                     {msg.text}
                   </Text>
-                </View>
+                </View>}
 
                 {/* User timestamp */}
                 {msg.sender === "user" && (
@@ -1233,8 +966,9 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
                 )}
 
                 {/* AI Design Concept Card */}
-                {msg.designCard && (
+                {msg.designCards?.map((card, index) => (
                   <View
+                    key={index}
                     style={{
                       marginTop: 12,
                       backgroundColor: "#FFFFFF",
@@ -1249,11 +983,13 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
                       elevation: 2,
                     }}
                   >
-                    <Image
-                      source={msg.designCard.image}
-                      contentFit="cover"
-                      style={{ width: "100%", height: 190 }}
-                    />
+                    {!!card.imageUrl && (
+                      <Image
+                        source={{ uri: card.imageUrl }}
+                        contentFit="cover"
+                        style={{ width: "100%", height: 260, backgroundColor: "#F3F4F6" }}
+                      />
+                    )}
                     <View style={{ padding: 14 }}>
                       <Text
                         style={{
@@ -1263,18 +999,20 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
                           letterSpacing: -0.2,
                         }}
                       >
-                        {msg.designCard.title}
+                        {card.title}
                       </Text>
-                      <Text
-                        style={{
-                          fontSize: 12,
-                          color: "#6F767E",
-                          marginTop: 3,
-                          lineHeight: 16,
-                        }}
-                      >
-                        {msg.designCard.subtitle}
-                      </Text>
+                      {!!card.subtitle && (
+                        <Text
+                          style={{
+                            fontSize: 12,
+                            color: "#6F767E",
+                            marginTop: 3,
+                            lineHeight: 16,
+                          }}
+                        >
+                          {card.subtitle}
+                        </Text>
+                      )}
 
                       {/* Attribute Badges */}
                       <View
@@ -1285,7 +1023,7 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
                           marginTop: 10,
                         }}
                       >
-                        {msg.designCard.tags.map((tag) => (
+                        {card.tags.map((tag) => (
                           <View
                             key={tag}
                             style={{
@@ -1341,13 +1079,13 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
                               marginTop: 1,
                             }}
                           >
-                            {msg.designCard.priceEstimate ?? "Custom Quote"}
+                            {card.priceEstimate ?? "Custom Quote"}
                           </Text>
                         </View>
 
                         <TouchableOpacity
                           activeOpacity={0.85}
-                          onPress={() => handlePlaceOrder(msg.designCard!.itemName)}
+                          onPress={() => handlePlaceOrder(card.itemName)}
                           style={{
                             flexDirection: "row",
                             alignItems: "center",
@@ -1377,6 +1115,39 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
                       </View>
                     </View>
                   </View>
+                ))}
+
+                {/* Tailors, bookings, orders and other data cards */}
+                {msg.infoCards?.map((card, index) => (
+                  <AiCardView
+                    key={index}
+                    card={card}
+                    onSend={handleSendMessage}
+                    onActionCompleted={(message) => handleActionCompleted(activeTab, message)}
+                  />
+                ))}
+
+                {msg.showMeasurementScan && (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    activeOpacity={0.85}
+                    onPress={() => router.push("/measurements/new" as never)}
+                    style={{
+                      marginTop: 12,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      alignSelf: "flex-start",
+                      backgroundColor: "#14919B",
+                      paddingHorizontal: 14,
+                      paddingVertical: 10,
+                      borderRadius: 12,
+                    }}
+                  >
+                    <Ionicons name="body-outline" size={16} color="#FFFFFF" />
+                    <Text style={{ marginLeft: 6, fontSize: 13, fontWeight: "700", color: "#FFFFFF" }}>
+                      Open AI measurement scan
+                    </Text>
+                  </TouchableOpacity>
                 )}
 
                 {/* Follow-up Suggestions Chips */}
@@ -1426,7 +1197,7 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
           )}
 
           {/* DeepSeek / ChatGPT Style Thinking State */}
-          {isGenerating && (
+          {pendingTab === activeTab && (
             <View
               style={{
                 marginBottom: 16,
@@ -1460,7 +1231,9 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
                   marginRight: 8,
                 }}
               >
-                {activeTab === "assistant"
+                {isLoadingHistory
+                  ? "Opening chat"
+                  : activeTab === "assistant"
                   ? "Sui Dhaga AI is finding advice"
                   : "Sui Dhaga AI is designing"}
               </Text>
@@ -1497,6 +1270,15 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
           )}
         </ScrollView>
 
+        {errorText && (
+          <Text
+            accessibilityRole="alert"
+            style={{ paddingHorizontal: 18, paddingVertical: 8, fontSize: 12, color: "#DC2626" }}
+          >
+            {errorText}
+          </Text>
+        )}
+
         {/* Selected Image Preview Dock */}
         {selectedImage && (
           <View
@@ -1519,7 +1301,7 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
               }}
             >
               <Image
-                source={{ uri: selectedImage }}
+                source={{ uri: selectedImage.uri }}
                 style={{ width: 44, height: 44, borderRadius: 8 }}
                 contentFit="cover"
               />
@@ -1632,7 +1414,7 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Stop generation"
-                onPress={handleStopGenerating}
+                onPress={cancelRequest}
                 activeOpacity={0.8}
                 style={{
                   width: 36,
@@ -1689,7 +1471,7 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
         onBack={handleDrawerBack}
         onNewChat={handleStartNewChat}
         sessions={sessions}
-        currentSessionId={currentSessionId}
+        currentSessionId={sessionIds[activeTab] ?? ""}
         onSelectSession={handleSelectSession}
         onDeleteSession={handleDeleteSession}
         onClearAll={handleClearAll}

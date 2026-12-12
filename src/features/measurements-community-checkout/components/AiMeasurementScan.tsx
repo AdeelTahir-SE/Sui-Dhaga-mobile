@@ -427,11 +427,7 @@ export function AiMeasurementScan({ unit, onApply }: Props) {
               </View>
             </TouchableOpacity>
 
-            {loading && (
-              <Text className="mt-2 text-[11px] text-brand-gray text-center">
-                This can take up to a minute the first time while the model wakes up.
-              </Text>
-            )}
+          
 
             {values && !loading && (
               <TouchableOpacity onPress={handlePredict} className="mt-3 items-center py-2">

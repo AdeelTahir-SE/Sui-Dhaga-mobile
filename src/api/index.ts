@@ -10,3 +10,4 @@ export * from './conversations.api';
 export * from './users.api';
 export * from './community.api';
 export * from './reviews.api';
+export * from './ai-assistant.api';

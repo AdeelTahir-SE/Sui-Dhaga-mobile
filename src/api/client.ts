@@ -677,6 +677,17 @@ export async function apiClient<T = any>(endpoint: string, options: RequestOptio
         reject(new ApiError('Request timed out. Please try again.', 0));
       };
 
+      xhr.onabort = () => {
+        reject(new ApiError('Request cancelled.', 0));
+      };
+
+      const { signal } = fetchOptions;
+      if (signal?.aborted) {
+        reject(new ApiError('Request cancelled.', 0));
+        return;
+      }
+      signal?.addEventListener('abort', () => xhr.abort());
+
       xhr.timeout = timeoutMs ?? 60000;
       xhr.send(fetchOptions.body as any);
     });

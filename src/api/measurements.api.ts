@@ -43,7 +43,7 @@ export interface PredictMeasurementsResult {
   savedMeasurement?: MeasurementItem;
 }
 
-async function appendImage(form: FormData, field: string, asset: MeasurementImageAsset, fallbackName: string) {
+export async function appendImage(form: FormData, field: string, asset: MeasurementImageAsset, fallbackName: string) {
   let filename = asset.fileName || asset.uri.split('/').pop()?.split('?')[0] || fallbackName;
   if (!/\.\w+$/.test(filename)) filename = `${filename}.jpg`;
   const ext = (/\.(\w+)$/.exec(filename)?.[1] || 'jpg').toLowerCase();
