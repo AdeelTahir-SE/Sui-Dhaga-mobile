@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { resetTo } from "@/utils/navigation";
 import { useState } from "react";
 import {
   Image,
@@ -186,13 +187,13 @@ export default function RegisterScreen() {
         if (userExists) {
           // If user exists: check if customer or tailor
           if (currentUser?.role === "tailor") {
-            router.replace("/tailor-dashboard" as any);
+            resetTo("/tailor-dashboard");
           } else {
-            router.replace("/home" as any);
+            resetTo("/home");
           }
         } else {
           // If user does not exist: redirect to complete profile page to select customer or tailor
-          router.replace("/auth/complete-profile" as any);
+          resetTo("/auth/complete-profile");
         }
       } else if (result.error && result.error !== "Sign in was cancelled.") {
         setErrorMessage(result.error);
@@ -311,9 +312,9 @@ export default function RegisterScreen() {
         const currentToken = useAuthStore.getState().token;
         if (currentToken && currentUser) {
           if (currentUser.role === "tailor") {
-            router.replace("/tailor-dashboard" as any);
+            resetTo("/tailor-dashboard");
           } else {
-            router.replace("/home" as any);
+            resetTo("/home");
           }
           return;
         }

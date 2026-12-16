@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { View, Text, ActivityIndicator, TouchableOpacity, StyleSheet } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
+import { resetTo } from "@/utils/navigation";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
 import { useAuthStore } from "../../stores/auth.store";
@@ -30,9 +31,9 @@ export default function AuthCallbackScreen() {
         if (useAuthStore.getState().isAuthenticated) {
           const user = useAuthStore.getState().user;
           if (user?.role === "tailor") {
-            router.replace("/tailor-dashboard" as any);
+            resetTo("/tailor-dashboard");
           } else {
-            router.replace("/home" as any);
+            resetTo("/home");
           }
           return;
         }
@@ -72,9 +73,9 @@ export default function AuthCallbackScreen() {
           if (useAuthStore.getState().isAuthenticated) {
             const user = useAuthStore.getState().user;
             if (user?.role === "tailor") {
-              router.replace("/tailor-dashboard" as any);
+              resetTo("/tailor-dashboard");
             } else {
-              router.replace("/home" as any);
+              resetTo("/home");
             }
             return;
           }
@@ -97,13 +98,13 @@ export default function AuthCallbackScreen() {
           if (userExists) {
             // User exists: check if customer or tailor
             if (user?.role === "tailor") {
-              router.replace("/tailor-dashboard" as any);
+              resetTo("/tailor-dashboard");
             } else {
-              router.replace("/home" as any);
+              resetTo("/home");
             }
           } else {
             // User does not exist: redirect to complete profile page
-            router.replace("/auth/complete-profile" as any);
+            resetTo("/auth/complete-profile");
           }
         } else {
           setErrorMessage(result.error || "Unable to complete Google sign in.");

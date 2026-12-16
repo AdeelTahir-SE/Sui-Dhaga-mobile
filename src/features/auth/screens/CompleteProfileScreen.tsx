@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { resetTo } from "@/utils/navigation";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -113,9 +114,9 @@ export default function CompleteProfileScreen() {
 
       if (success) {
         if (selectedRole === "tailor") {
-          router.replace("/tailor-dashboard" as any);
+          resetTo("/tailor-dashboard");
         } else {
-          router.replace("/home" as any);
+          resetTo("/home");
         }
       } else {
         setErrorMessage("Failed to complete profile. Please try again.");

@@ -10,7 +10,8 @@ import {
   Alert,
   ActivityIndicator,
 } from "react-native";
-import { router } from "expo-router";
+import { router, useIsFocused } from "expo-router";
+import { resetTo } from "@/utils/navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { AuthInput } from "../components/AuthInput";
@@ -36,9 +37,13 @@ export default function LoginScreen() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const currentUser = useAuthStore((state) => state.user);
   const isLoading = useAuthStore((state) => state.isLoading);
+  // Only redirect while this screen is visible. If it is still mounted under another screen,
+  // every user refresh (e.g. on app resume) would otherwise send the user back to Home.
+  const isFocused = useIsFocused();
 
   React.useEffect(() => {
     if (
+      isFocused &&
       !isLoading &&
       isAuthenticated &&
       currentUser &&
@@ -47,14 +52,14 @@ export default function LoginScreen() {
       !currentUser.id.startsWith("guest")
     ) {
       if (currentUser.isExistingUser === false) {
-        router.replace("/auth/complete-profile" as any);
+        resetTo("/auth/complete-profile");
       } else if (currentUser.role === "tailor") {
-        router.replace("/tailor-dashboard" as any);
+        resetTo("/tailor-dashboard");
       } else {
-        router.replace("/home" as any);
+        resetTo("/home");
       }
     }
-  }, [isLoading, isAuthenticated, currentUser]);
+  }, [isFocused, isLoading, isAuthenticated, currentUser]);
 
   const handleGoogleLogin = async () => {
     setIsGoogleLoading(true);
@@ -68,13 +73,13 @@ export default function LoginScreen() {
         if (userExists) {
           // If user exists: check if customer or tailor
           if (currentUser?.role === "tailor") {
-            router.replace("/tailor-dashboard" as any);
+            resetTo("/tailor-dashboard");
           } else {
-            router.replace("/home" as any);
+            resetTo("/home");
           }
         } else {
           // If user not exists: redirect to complete profile page
-          router.replace("/auth/complete-profile" as any);
+          resetTo("/auth/complete-profile");
         }
       } else if (result.error && result.error !== "Sign in was cancelled.") {
         setErrorMessage(result.error);
@@ -102,9 +107,9 @@ export default function LoginScreen() {
         const isTailor = user?.role === "tailor";
 
         if (isTailor) {
-          router.replace("/tailor-dashboard" as any);
+          resetTo("/tailor-dashboard");
         } else {
-          router.replace("/home" as any);
+          resetTo("/home");
         }
       } else {
         const storeError = useAuthStore.getState().error;
