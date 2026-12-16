@@ -15,3 +15,14 @@ web-build/
 .DS_Store
 Thumbs.db
 *.log
+
+# Secrets and local env (an .easignore replaces .gitignore for EAS uploads)
+sui-dhaga-secret-key.json
+.env
+.env.*
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.pem

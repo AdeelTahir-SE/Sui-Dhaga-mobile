@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { ActivityIndicator, Alert, Text, TouchableOpacity, View } from "react-native";
-import { Image, type ImageSource } from "expo-image";
+import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 
@@ -10,14 +10,17 @@ import { ScreenShell } from "./ScreenShell";
 import { SectionTitle } from "./SectionTitle";
 import { SelectField } from "./SelectField";
 import { StudioHeader } from "./StudioHeader";
-import { StyleChips } from "./StyleChips";
+import { StyleChips, designStyles } from "./StyleChips";
 import { Swatches } from "./Swatches";
 import { designsApi } from "../../../api/designs.api";
+import type { MeasurementImageAsset } from "../../../api/measurements.api";
+
+const garmentTypes = ["Anarkali Suit", "Lehenga", "Kurta", "Saree", "Sherwani", "Suit"];
+const occasions = ["Festive", "Wedding", "Formal", "Casual"];
 
 type DesignToolScreenProps = {
   title: string;
   uploadTitle?: string;
-  uploadedImage?: any;
   changeLabel?: string;
   promptLabel: string;
   promptValue: string;
@@ -28,7 +31,6 @@ type DesignToolScreenProps = {
 export function DesignToolScreen({
   title,
   uploadTitle,
-  uploadedImage: initialUploadedImage,
   changeLabel = "Change Image",
   promptLabel,
   promptValue: initialPrompt,
@@ -36,9 +38,13 @@ export function DesignToolScreen({
   previewImages,
 }: DesignToolScreenProps) {
   const [prompt, setPrompt] = useState(initialPrompt);
-  const [uploadedImage, setUploadedImage] = useState<any>(initialUploadedImage);
+  const [uploadedImage, setUploadedImage] = useState<MeasurementImageAsset | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
-  const [generatedResults, setGeneratedResults] = useState<any[]>([]);
+  const [generatedImageUrl, setGeneratedImageUrl] = useState<string | null>(null);
+  const [style, setStyle] = useState(designStyles[0]);
+  const [garmentType, setGarmentType] = useState(garmentTypes[0]);
+  const [occasion, setOccasion] = useState(occasions[0]);
+  const [color, setColor] = useState<string | null>(null);
 
   const handlePickImage = async () => {
     try {
@@ -49,7 +55,8 @@ export function DesignToolScreen({
       });
 
       if (!result.canceled && result.assets[0]?.uri) {
-        setUploadedImage({ uri: result.assets[0].uri });
+        const { uri, fileName, mimeType } = result.assets[0];
+        setUploadedImage({ uri, fileName, mimeType });
       }
     } catch {
       Alert.alert("Notice", "Could not access image library.");
@@ -57,33 +64,32 @@ export function DesignToolScreen({
   };
 
   const handleGenerate = async () => {
-    if (!prompt.trim() && !uploadedImage) {
-      Alert.alert("Input Required", "Please enter a design description or upload a reference image.");
+    if (uploadTitle && !uploadedImage) {
+      Alert.alert("Photo Required", "Please upload a reference photo first.");
+      return;
+    }
+    if (!prompt.trim()) {
+      Alert.alert("Description Required", "Please describe the design you want.");
       return;
     }
 
     setIsGenerating(true);
     try {
-      const res = await designsApi.generateAiDesign(prompt, {
-        garmentType: "Anarkali Suit",
-        style: "Modern Festive",
-      }).catch(() => null);
-
-      if (res?.data?.imageUrl) {
-        setGeneratedResults([{ uri: res.data.imageUrl }]);
-      } else {
-        // Use generated concept cards
-        setGeneratedResults(previewImages);
-      }
-      Alert.alert("Design Generated! ✨", "Your custom AI garment concepts are ready below.");
+      const res = await designsApi.generateAiDesign({
+        prompt: prompt.trim(),
+        style,
+        ...(uploadTitle
+          ? { image: uploadedImage ?? undefined }
+          : { category: garmentType, occasion, colorPreference: color ?? undefined }),
+      });
+      if (!res.data?.imageUrl) throw new Error("No image was returned. Please try again.");
+      setGeneratedImageUrl(res.data.imageUrl);
     } catch (err: any) {
-      Alert.alert("Generation Failed", err.message || "Could not generate design. Please try again.");
+      Alert.alert("Generation Failed", err?.message || "Could not generate design. Please try again.");
     } finally {
       setIsGenerating(false);
     }
   };
-
-  const displayImages = generatedResults.length > 0 ? generatedResults : previewImages;
 
   return (
     <ScreenShell>
@@ -98,7 +104,7 @@ export function DesignToolScreen({
               {uploadedImage ? (
                 <View>
                   <Image
-                    source={uploadedImage}
+                    source={{ uri: uploadedImage.uri }}
                     contentFit="cover"
                     style={{
                       height: 166,
@@ -144,22 +150,32 @@ export function DesignToolScreen({
         />
 
         {!uploadTitle ? (
-          <SelectField label="Garment Type" value="Anarkali Suit" />
+          <SelectField
+            label="Garment Type"
+            value={garmentType}
+            options={garmentTypes}
+            onChange={setGarmentType}
+          />
         ) : null}
 
         <Text className="mb-2 text-[13px] font-semibold text-brand-dark">
           Style
         </Text>
-        <StyleChips />
+        <StyleChips value={style} onChange={setStyle} />
 
         {!uploadTitle ? (
           <>
-            <SelectField label="Occasion" value="Festive" />
+            <SelectField
+              label="Occasion"
+              value={occasion}
+              options={occasions}
+              onChange={setOccasion}
+            />
             <Text className="mb-3 text-[13px] font-semibold text-brand-dark">
               Color Preference
             </Text>
             <View className="mb-5">
-              <Swatches />
+              <Swatches value={color} onChange={setColor} />
             </View>
           </>
         ) : null}
@@ -176,14 +192,25 @@ export function DesignToolScreen({
           )}
         </TouchableOpacity>
 
-        <SectionTitle title="Result Preview" />
+        {generatedImageUrl ? (
+          <>
+            <SectionTitle title="Your Design" />
+            <Image
+              source={{ uri: generatedImageUrl }}
+              contentFit="cover"
+              style={{ width: "100%", aspectRatio: 1, borderRadius: 12, backgroundColor: "#F7F8FA" }}
+            />
+          </>
+        ) : null}
+
+        <SectionTitle title="Example Concepts" />
         <View className="flex-row justify-between">
-          {displayImages.map((image, index) => (
+          {previewImages.map((image, index) => (
             <PreviewCard
               key={index}
               image={image}
               title={["Anarkali", "Lehenga", "Kurta"][index] ?? `Concept ${index + 1}`}
-              subtitle="AI concept"
+              subtitle="Example"
             />
           ))}
         </View>

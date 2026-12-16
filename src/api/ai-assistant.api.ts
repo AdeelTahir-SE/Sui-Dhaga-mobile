@@ -136,7 +136,7 @@ export const aiAssistantApi = {
     return apiClient<AiChatResult>('/ai/chat', {
       method: 'POST',
       body: form,
-      timeoutMs: 120000,
+      timeoutMs: 150000,
       signal,
     });
   },
