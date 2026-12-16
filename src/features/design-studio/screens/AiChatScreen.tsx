@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AiMessage, AiSession, aiAssistantApi } from "@/api/ai-assistant.api";
 import { AiChatDrawer, ChatSession } from "../components/AiChatDrawer";
 import { AiCardView, AiInfoCard } from "../components/AiCards";
+import { ImagePreviewModal } from "../components/ImagePreviewModal";
 import { useAuthStore } from "@/stores/auth.store";
 
 const whiteTexture = require("@/assets/texture/white-texture.png");
@@ -39,8 +40,6 @@ interface DesignCardData {
   subtitle?: string;
   imageUrl: string;
   tags: string[];
-  priceEstimate?: string;
-  itemName: string;
 }
 
 interface ChatMessage {
@@ -142,9 +141,6 @@ function toChatMessage(message: AiMessage): ChatMessage {
         subtitle: card.subtitle,
         imageUrl: card.imageUrl,
         tags: card.tags ?? [],
-        priceEstimate:
-          card.priceEstimate != null ? `PKR ${card.priceEstimate.toLocaleString()}` : undefined,
-        itemName: card.itemName || card.title,
       });
     } else {
       infoCards.push(card);
@@ -170,6 +166,7 @@ function toChatSession(session: AiSession): ChatSession {
     title: session.title,
     mode: session.mode,
     createdAt: formatTimestamp(session.updatedAt),
+    updatedAt: session.updatedAt,
     lastMessageSnippet: session.lastMessageSnippet ?? "",
   };
 }
@@ -215,6 +212,7 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
   };
 
   const [inputText, setInputText] = useState("");
+  const [previewImage, setPreviewImage] = useState<{ uri: string; title?: string } | null>(null);
   // Lets a late confirm result check that its chat is still the open one
   const sessionIdsRef = useRef(sessionIds);
   useEffect(() => {
@@ -414,12 +412,6 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
     goBack();
   };
 
-  const handlePlaceOrder = (itemName: string) => {
-    router.push({
-      pathname: "/orders/create",
-      params: { itemName },
-    } as any);
-  };
 
   const handleSendMessage = async (textToSend?: string) => {
     if (isGenerating) return;
@@ -901,11 +893,18 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
                       borderColor: "#EAE5DD",
                     }}
                   >
-                    <Image
-                      source={{ uri: msg.attachedImageUri }}
-                      style={{ width: 180, height: 180 }}
-                      contentFit="cover"
-                    />
+                    <TouchableOpacity
+                      activeOpacity={0.9}
+                      onPress={() => setPreviewImage({ uri: msg.attachedImageUri!, title: "Your photo" })}
+                      accessibilityRole="imagebutton"
+                      accessibilityLabel="View your photo full screen"
+                    >
+                      <Image
+                        source={{ uri: msg.attachedImageUri }}
+                        style={{ width: 180, height: 180 }}
+                        contentFit="cover"
+                      />
+                    </TouchableOpacity>
                   </View>
                 )}
 
@@ -986,11 +985,38 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
                     }}
                   >
                     {!!card.imageUrl && (
-                      <Image
-                        source={{ uri: card.imageUrl }}
-                        contentFit="cover"
-                        style={{ width: "100%", height: 260, backgroundColor: "#F3F4F6" }}
-                      />
+                      <TouchableOpacity
+                        activeOpacity={0.92}
+                        onPress={() => setPreviewImage({ uri: card.imageUrl, title: card.title })}
+                        accessibilityRole="imagebutton"
+                        accessibilityLabel={`View ${card.title} full screen`}
+                      >
+                        <Image
+                          source={{ uri: card.imageUrl }}
+                          contentFit="cover"
+                          transition={200}
+                          style={{ width: "100%", aspectRatio: 4 / 5, backgroundColor: "#F3F4F6" }}
+                        />
+                        <View
+                          pointerEvents="none"
+                          style={{
+                            position: "absolute",
+                            right: 10,
+                            bottom: 10,
+                            flexDirection: "row",
+                            alignItems: "center",
+                            backgroundColor: "rgba(17, 24, 39, 0.62)",
+                            borderRadius: 14,
+                            paddingHorizontal: 10,
+                            paddingVertical: 6,
+                          }}
+                        >
+                          <Ionicons name="expand-outline" size={14} color="#FFFFFF" />
+                          <Text style={{ marginLeft: 5, fontSize: 11, fontWeight: "700", color: "#FFFFFF" }}>
+                            View
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
                     )}
                     <View style={{ padding: 14 }}>
                       <Text
@@ -1048,72 +1074,6 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
                             </Text>
                           </View>
                         ))}
-                      </View>
-
-                      {/* Estimate & Order Button */}
-                      <View
-                        style={{
-                          flexDirection: "row",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          marginTop: 14,
-                          paddingTop: 12,
-                          borderTopWidth: 1,
-                          borderTopColor: "#F1EEE9",
-                        }}
-                      >
-                        <View>
-                          <Text
-                            style={{
-                              fontSize: 10,
-                              fontWeight: "600",
-                              color: "#8B909A",
-                              textTransform: "uppercase",
-                            }}
-                          >
-                            Est. Stitching
-                          </Text>
-                          <Text
-                            style={{
-                              fontSize: 13,
-                              fontWeight: "800",
-                              color: "#0D7377",
-                              marginTop: 1,
-                            }}
-                          >
-                            {card.priceEstimate ?? "Custom Quote"}
-                          </Text>
-                        </View>
-
-                        <TouchableOpacity
-                          activeOpacity={0.85}
-                          onPress={() => handlePlaceOrder(card.itemName)}
-                          style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            backgroundColor: "#14919B",
-                            paddingHorizontal: 14,
-                            paddingVertical: 9,
-                            borderRadius: 12,
-                            shadowColor: "#14919B",
-                            shadowOffset: { width: 0, height: 2 },
-                            shadowOpacity: 0.2,
-                            shadowRadius: 3,
-                            elevation: 2,
-                          }}
-                        >
-                          <Ionicons name="bag-handle" size={14} color="#FFFFFF" />
-                          <Text
-                            style={{
-                              marginLeft: 5,
-                              fontSize: 12,
-                              fontWeight: "700",
-                              color: "#FFFFFF",
-                            }}
-                          >
-                            Place Order
-                          </Text>
-                        </TouchableOpacity>
                       </View>
                     </View>
                   </View>
@@ -1477,6 +1437,12 @@ export default function AiChatScreen({ defaultMode }: { defaultMode?: ChatTab } 
         onSelectSession={handleSelectSession}
         onDeleteSession={handleDeleteSession}
         onClearAll={handleClearAll}
+      />
+
+      <ImagePreviewModal
+        uri={previewImage?.uri ?? null}
+        title={previewImage?.title}
+        onClose={() => setPreviewImage(null)}
       />
     </View>
   );
